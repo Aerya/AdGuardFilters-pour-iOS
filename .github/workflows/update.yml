@@ -40,6 +40,9 @@ jobs:
     - name: Generate provenance shards
       run: python make_shards.py   # provenance.db -> pages/ (index.json + shards/)
 
+    - name: Generate mobile DNS subscription
+      run: python build_mobile.py
+
     - name: Delete previous release
       run: |
         gh release delete latest-blocklist --yes || true

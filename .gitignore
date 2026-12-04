@@ -1,6 +1,6 @@
 # Artefacts de build (jamais commités) :
-provenance.db   # base intermédiaire (rule -> sources)
-pages/          # index par domaine (shards) déployé sur GitHub Pages
+provenance.db
+pages/
 
 # Python
 __pycache__/
