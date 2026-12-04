@@ -3,20 +3,44 @@
 Ce projet génère automatiquement une liste de blocage AdGuard unique en combinant plusieurs listes populaires. Elle est mise à jour toutes les 24 heures via GitHub Actions.
 Ceci afin de regrouper toutes mes règles sur iOS via une seule URL.
 
-## URL de la liste pour AdGuard
+## Télécharger la liste à jour
 
-```
+**[Télécharger le dernier fichier blocklist.txt](https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest/download/blocklist.txt)**
+
+Ce lien fournit le fichier texte généré par la dernière exécution réussie. La liste est publiée dans les **releases GitHub**, car elle dépasse la limite de 100 Mo des fichiers du dépôt.
+
+> Le `blocklist.txt` visible à la racine du dépôt est un ancien instantané qui n'est plus actualisé. **N'utilisez pas son lien Raw** : il ne donne pas la liste quotidienne.
+
+## URL à copier dans AdGuard pour les mises à jour
+
+Copiez cette URL entière dans AdGuard :
+
+```text
 https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest/download/blocklist.txt
 ```
 
-> La liste est publiée en tant qu'asset de la dernière release GitHub et non dans le dépôt directement, car le fichier dépasse la limite de 100 Mo imposée par GitHub.
+L'URL reste identique lorsque la liste est renouvelée. **Ajoutez-la comme abonnement par URL**, plutôt que d'importer un fichier téléchargé : un fichier importé une seule fois ne constitue pas un abonnement aux prochaines versions.
 
-## Comment l'utiliser
+### Sur iPhone / iPad : filtrage DNS
 
-1. Ouvrir **AdGuard** sur iOS ou Android,
-2. Aller dans **Protection → Blocage des publicités → Filtres**,
-3. Appuyer sur **+** et coller l'URL ci-dessus,
-4. Confirmer l'ajout.
+1. Ouvrir **AdGuard**, puis **Protection → Protection DNS**.
+2. Activer la protection DNS, avec l'implémentation **AdGuard**, pour permettre le filtrage local.
+3. Aller dans **Filtrage DNS → Filtres DNS → Ajouter un filtre**.
+4. Coller l'URL ci-dessus, confirmer et activer le filtre.
+5. Laisser les mises à jour automatiques des filtres activées dans les réglages d'AdGuard. Pour récupérer immédiatement la nouvelle version, lancer une mise à jour des filtres dans l'application.
+
+Les intitulés peuvent varier selon la version. Voir la [documentation officielle du filtrage DNS sur iOS](https://adguard.com/kb/adguard-for-ios/features/dns-protection/#dns-filtering).
+
+**Cette URL est celle d'un filtre, pas celle d'un serveur DNS.** Ne la collez pas dans « Ajouter un serveur DNS ». Le menu **Protection Safari → Filtres** concerne un autre moteur de filtrage : ce n'est pas le parcours décrit ici.
+
+### Vérifier les mises à jour et comprendre un refus d'import
+
+- La génération est programmée chaque jour à **04:00 UTC** ; GitHub peut retarder son exécution. La publication dépend de la réussite du workflow.
+- La [dernière release](https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest) et [stats.txt](stats.txt) indiquent la date de publication et le nombre de règles. L'en-tête `! Time:` du fichier téléchargé indique sa date de génération.
+- L'en-tête `! Expires: 1 day` demande un rafraîchissement quotidien ; le téléchargement effectif dépend aussi des réglages d'AdGuard et de l'exécution en arrière-plan autorisée par iOS.
+- Le lien de release redirige vers le fichier brut. Il n'est pas nécessaire de le remplacer par une URL `raw.githubusercontent.com`.
+- La liste agrégée est volumineuse et mélange des règles DNS et des règles destinées au filtrage web. Tous les types de règles ne sont pas applicables au moteur DNS d'iOS. L'URL correcte ne garantit donc pas que chaque règle sera utilisable, ni que chaque appareil pourra charger la liste entière.
+- Si AdGuard refuse le format, vérifier d'abord le menu utilisé et l'URL copiée. Si le refus persiste dans **Filtres DNS**, relever le message exact et la version d'AdGuard : la taille, les règles et les redirections de téléchargement restent à diagnostiquer sur l'appareil.
 
 ## Modifier les sources
 
