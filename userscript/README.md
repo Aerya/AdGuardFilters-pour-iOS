@@ -9,12 +9,22 @@ servis par GitHub Pages).
 > Utile uniquement si votre AGH charge la **liste unifiée** de ce dépôt : les
 > shards traduisent *les règles de cette liste* → *leurs sources amont*.
 
+## Compatibilité
+
+La version **0.8.0** prend en charge **AdGuard Home 0.107.x et 1.0.x** :
+
+- **0.107.x** : annotation de la cellule de réponse du journal.
+- **1.0.x** : annotation de la cellule de requête, repérée par `data-testid="query-log-request-cell"`.
+- Le tooltip suit le curseur et disparaît au défilement ou au changement de page.
+- Les annotations sont actualisées lorsque React réutilise une ligne pour un autre domaine.
+- Les requêtes simultanées sont mutualisées et les erreurs réseau peuvent être retentées après 10 secondes.
+
 ## Comment ça marche
 
 ```
 Navigateur (journal AGH)
    userscript  --(fnv1a32(domaine) -> shard)-->  GitHub Pages : shards/<n>.json
-   puis injecte « sources : EasyList, HaGeZi Pro » sur la ligne
+   puis affiche "sources : EasyList, HaGeZi Pro" au survol
 ```
 
 - Le domaine est lu directement dans la ligne du journal (pas d'appel à l'API AGH).
@@ -40,7 +50,9 @@ Navigateur (journal AGH)
   dans Tampermonkey : script → onglet *Réglages* → *Inclusions utilisateur*.
 - Optionnel, dans le bloc `CONFIG` : `MODE` (`'tooltip'` défaut, `'badge'`, `'both'`),
   `BASE_URL` (défaut `https://aerya.github.io/AdGuardFilters-pour-iOS/`).
-- Ouvrir le **journal des requêtes** d'AGH, filtre « Bloqué », survoler un domaine bloqué.
+- Ouvrir le **journal des requêtes** d'AGH, filtre "Bloqué", puis survoler la cellule de requête
+  (1.0.x) ou de réponse (0.107.x). Le mode par défaut affiche un tooltip ; `badge`
+  affiche les sources dans la cellule et `both` active les deux affichages.
 
 ## Tester avant de partager le userscript
 
@@ -52,9 +64,9 @@ publiques : domaine → nom de liste). Vous validez, puis vous décidez de parta
 ### Si rien ne s'affiche
 
 Activez `DEBUG: true` dans `CONFIG` et regardez la console (F12) :
-- « lignes trouvées : 0 » → le `ROW_SELECTOR` ne correspond pas au markup de votre
-  version d'AGH. Inspectez une ligne et ajustez `ROW_SELECTOR`.
-- « domaine … » mais pas de badge → domaine hors index (règle exotique : joker,
+- "lignes trouvees 0" → le `ROW_SELECTOR` ne correspond pas au markup de votre
+  version d'AGH. Inspectez une ligne et ajustez les sélecteurs de `CONFIG` si nécessaire.
+- "domaine …" mais aucune provenance → domaine hors index (règle exotique : joker,
   regex, exception `@@`) ou shard 404.
 - Erreur réseau → `BASE_URL` injoignable ou `@connect` à élargir.
 

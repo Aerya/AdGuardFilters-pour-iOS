@@ -106,6 +106,9 @@ le journal d'AGH : au survol d'un domaine bloqué, il affiche **toutes les liste
 qui le bloquent (y compris via une règle parente). Vous gardez une seule liste légère dans
 AGH **et** vous retrouvez la provenance à la demande.
 
+Le userscript **0.8.0** prend en charge les interfaces **AdGuard Home 0.107.x et 1.0.x**.
+Sur 1.0.x, survolez la cellule de requête ; sur 0.107.x, la cellule de réponse.
+
 ![Tooltip de provenance dans le journal d'AdGuard Home](userscript/screenshot.png)
 
 ### Installation

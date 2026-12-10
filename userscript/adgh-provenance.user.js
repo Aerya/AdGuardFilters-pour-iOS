@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         AdGuard Home - Provenance des regles
 // @namespace    https://github.com/Aerya/AdGuardFilters-pour-iOS
-// @version      0.7.1
-// @description  Affiche la/les liste(s) source(s) d'origine pour chaque domaine bloque dans le journal d'AdGuard Home, en interrogeant l'index de provenance (shards JSON).
+// @version      0.8.0
+// @description  Affiche les listes sources des domaines bloques dans AdGuard Home 0.107.x et 1.0.x.
 // @author       Aerya
 // @match        http://192.168.0.64/*
+// @match        https://192.168.0.64/*
 // @include      /^https?:\/\/192\.168\.0\.64(:\d+)?\//
 // @grant        GM_xmlhttpRequest
 // @connect      aerya.github.io
@@ -13,292 +14,780 @@
 // @updateURL    https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js
 // ==/UserScript==
 
-// >>> ADRESSE DE TON ADGUARD HOME <<<
-// Le @match/@include ci-dessus vise http://192.168.0.64.
-// Pour une AUTRE adresse, ne modifie PAS la source (l'auto-update l'ecraserait) :
-// dans Tampermonkey, ouvre ce script > onglet "Reglages" > "Inclusions
-// utilisateur", et ajoute l'URL de ton AGH (ex. http://192.168.1.10/*).
-// Ces inclusions personnelles survivent aux mises a jour.
+(function () {
+  'use strict';
 
-// -------------------------------------------------------------------------
-// CONFIGURATION
-// -------------------------------------------------------------------------
-// BASE_URL : ou sont servis index.json + shards/<n>.json.
-//   Par defaut : la GitHub Pages du depot (publiee par le workflow update.yml).
-//   Adaptez @connect ci-dessus si vous changez d'hote.
-const CONFIG = {
-  BASE_URL: 'https://aerya.github.io/AdGuardFilters-pour-iOS/',
-  // Selecteur des lignes du journal et de la cellule ou injecter le badge.
-  // Ajustez apres inspection si le markup de votre AGH differe (mode DEBUG).
-  ROW_SELECTOR: '.logs__row',
-  RESPONSE_SELECTOR: '.logs__cell--response',
-  MODE: 'tooltip',   // 'tooltip' (survol) | 'badge' (ligne visible) | 'both'
-  MAX_CACHE: 4096,   // entrees domaine->sources gardees en RAM (LRU simple)
-  LABEL: 'sources',  // prefixe affiche
-  DEBUG: false,      // true => logs console pour caler les selecteurs
-};
+  const CONFIG = {
+    BASE_URL: 'https://aerya.github.io/AdGuardFilters-pour-iOS/',
+    ROW_SELECTOR: '.logs__row, [data-testid="query-log-request-cell"]',
+    RESPONSE_SELECTOR: '.logs__cell--response, [data-testid="query-log-request-cell"]',
+    REQUEST_SELECTOR: '[data-testid="query-log-request-cell"]',
+    MODE: 'tooltip', // 'tooltip' | 'badge' | 'both'
+    MAX_CACHE: 4096,
+    LABEL: 'sources',
+    DEBUG: false,
+  };
 
-// -------------------------------------------------------------------------
-// Hash FNV-1a 32 bits sur UTF-8 (doit correspondre a provenance.py)
-// -------------------------------------------------------------------------
-function mul32(a, b) {
-  a >>>= 0; b >>>= 0;
-  const al = a & 0xffff, ah = a >>> 16;
-  const low = (al * b) >>> 0;
-  const high = ((ah * b) & 0xffff) << 16;
-  return (low + high) >>> 0;
-}
-const FNV_PRIME = 0x01000193;
-function fnv1a32(str) {
-  const bytes = new TextEncoder().encode(str);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i++) {
-    h ^= bytes[i];
-    h = mul32(h, FNV_PRIME);
+  const FNV_PRIME = 0x01000193;
+
+  const STRICT_DOMAIN =
+    /^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
+
+  function debug(...args) {
+    if (CONFIG.DEBUG) {
+      console.log('[provenance]', ...args);
+    }
   }
-  return h >>> 0;
-}
 
-// -------------------------------------------------------------------------
-// HTTP (cross-origin via GM_xmlhttpRequest)
-// -------------------------------------------------------------------------
-function gmGetJson(url) {
-  return new Promise((resolve, reject) => {
-    GM_xmlhttpRequest({
-      method: 'GET',
-      url,
-      onload: (r) => {
-        if (r.status >= 200 && r.status < 300) {
-          try { resolve(JSON.parse(r.responseText)); }
-          catch (e) { reject(e); }
-        } else if (r.status === 404) {
-          resolve(null); // shard inexistant = aucun domaine dedans
-        } else {
-          reject(new Error('HTTP ' + r.status + ' ' + url));
-        }
-      },
-      onerror: () => reject(new Error('Echec requete ' + url)),
+  function fnv1a32(str) {
+    const bytes = new TextEncoder().encode(str);
+    let h = 0x811c9dc5;
+
+    for (let i = 0; i < bytes.length; i++) {
+      h ^= bytes[i];
+      h = Math.imul(h, FNV_PRIME);
+    }
+
+    return h >>> 0;
+  }
+
+  // Requetes vers GitHub Pages
+
+  function gmGetJson(url) {
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url,
+        timeout: 15000,
+        anonymous: true,
+
+        onload: (r) => {
+          if (r.status >= 200 && r.status < 300) {
+            try {
+              resolve(JSON.parse(r.responseText));
+            } catch (e) {
+              reject(e);
+            }
+          } else if (r.status === 404) {
+            resolve(null);
+          } else {
+            reject(new Error('HTTP ' + r.status + ' ' + url));
+          }
+        },
+
+        onerror: () => {
+          reject(new Error('Echec requete ' + url));
+        },
+
+        ontimeout: () => {
+          reject(new Error('Timeout ' + url));
+        },
+
+        onabort: () => {
+          reject(new Error('Requete annulee ' + url));
+        },
+      });
     });
-  });
-}
-
-// -------------------------------------------------------------------------
-// Etat / caches
-// -------------------------------------------------------------------------
-let manifest = null;          // index.json
-const shardCache = new Map(); // shardIndex -> Promise<data|null>
-const domainCache = new Map();// domaine exact -> [noms de sources] | null (LRU borne)
-const matchCache = new Map(); // domaine interroge -> [{domain, names}] (LRU borne)
-
-function cacheGet(domain) {
-  if (!domainCache.has(domain)) return undefined;
-  const v = domainCache.get(domain);
-  domainCache.delete(domain); domainCache.set(domain, v); // refresh LRU
-  return v;
-}
-function cacheSet(domain, value) {
-  domainCache.set(domain, value);
-  if (domainCache.size > CONFIG.MAX_CACHE) {
-    domainCache.delete(domainCache.keys().next().value);
   }
-}
 
-async function getManifest() {
-  if (manifest) return manifest;
-  manifest = await gmGetJson(CONFIG.BASE_URL + 'index.json');
-  if (CONFIG.DEBUG) console.log('[provenance] manifeste', manifest);
-  return manifest;
-}
+  // Gestion des caches
 
-function getShard(index) {
-  if (!shardCache.has(index)) {
-    shardCache.set(index, gmGetJson(CONFIG.BASE_URL + 'shards/' + index + '.json'));
+  let manifestPromise = null;
+
+  const shardCache = new Map();
+  const domainCache = new Map();
+  const matchCache = new Map();
+  const lookupPending = new Map();
+  const matchPending = new Map();
+
+  function cacheGet(cache, key) {
+    if (!cache.has(key)) return undefined;
+
+    const value = cache.get(key);
+
+    cache.delete(key);
+    cache.set(key, value);
+
+    return value;
   }
-  return shardCache.get(index);
-}
 
-// Lookup d'un domaine EXACT -> noms de sources (ou null). Mis en cache.
-async function lookupOne(domain) {
-  const cached = cacheGet(domain);
-  if (cached !== undefined) return cached;
+  function cacheSet(cache, key, value) {
+    cache.delete(key);
+    cache.set(key, value);
 
-  const man = await getManifest();
-  if (!man) return null;
-  const shard = await getShard(fnv1a32(domain) & (man.num_shards - 1));
-  const ids = shard && shard[domain];
-  let names = null;
-  if (ids && ids.length) {
-    const byId = {};
-    for (const s of man.sources) byId[s.id] = s.name;
-    names = ids.map((id) => byId[id] || ('#' + id));
-  }
-  cacheSet(domain, names);
-  return names;
-}
-
-// Domaine + parents : `||parent^` bloque les sous-domaines. Renvoie les
-// correspondances [{domain, names}], du plus specifique au plus general.
-async function getMatches(domain) {
-  if (matchCache.has(domain)) return matchCache.get(domain);
-  const labels = domain.split('.');
-  const out = [];
-  for (let i = 0; i < labels.length - 1; i++) {  // s'arrete au domaine a 2 labels
-    const cand = labels.slice(i).join('.');
-    const names = await lookupOne(cand);
-    if (names && names.length) out.push({ domain: cand, names });
-  }
-  matchCache.set(domain, out);
-  if (matchCache.size > CONFIG.MAX_CACHE) matchCache.delete(matchCache.keys().next().value);
-  return out;
-}
-
-// Texte affiche. Cas simple (domaine exact) sur une ligne ; sinon une ligne par
-// domaine correspondant (exact et/ou parents).
-function renderMatches(matches, queryDomain) {
-  if (!matches || !matches.length) return null;
-  if (matches.length === 1 && matches[0].domain === queryDomain) {
-    return CONFIG.LABEL + ' : ' + matches[0].names.join(', ');
-  }
-  return CONFIG.LABEL + ' :\n' +
-    matches.map((m) => '· ' + m.domain + ' : ' + m.names.join(', ')).join('\n');
-}
-
-// -------------------------------------------------------------------------
-// Annotation du DOM
-// -------------------------------------------------------------------------
-// Domaine STRICT (ancre) : exclut les IP (TLD alphabetique). On lit la cellule
-// du domaine, pas le texte de toute la ligne (qui colle la date et "Type:").
-const STRICT_DOMAIN = /^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
-function extractDomain(row) {
-  // 1) Element avec un attribut title = domaine (le plus fiable).
-  for (const el of row.querySelectorAll('[title]')) {
-    const t = (el.getAttribute('title') || '').trim().toLowerCase();
-    if (STRICT_DOMAIN.test(t)) return t;
-  }
-  // 2) Sinon, premier element feuille dont le texte est exactement un domaine.
-  for (const el of row.querySelectorAll('*')) {
-    if (el.children.length === 0) {
-      const t = el.textContent.trim().toLowerCase();
-      if (STRICT_DOMAIN.test(t)) return t;
+    while (cache.size > CONFIG.MAX_CACHE) {
+      cache.delete(cache.keys().next().value);
     }
   }
-  return null;
-}
 
-// Tooltip custom (instantane, stylé) via delegation d'evenements : survivant a
-// la virtualisation du journal et sans listener par ligne.
-let tipEl = null;
-function ensureTip() {
-  if (!tipEl) {
-    tipEl = document.createElement('div');
-    tipEl.style.cssText =
-      'position:fixed;z-index:99999;pointer-events:none;display:none;' +
-      'max-width:380px;padding:6px 9px;border-radius:6px;background:#1f2430;' +
-      'color:#cfe0ff;font-size:12px;line-height:1.45;white-space:pre-line;' +
-      'box-shadow:0 4px 14px rgba(0,0,0,.45);';
-    document.body.appendChild(tipEl);
+  function getManifest() {
+    if (!manifestPromise) {
+      manifestPromise = gmGetJson(
+        CONFIG.BASE_URL + 'index.json'
+      ).then((man) => {
+        if (
+          !man ||
+          !Number.isInteger(man.num_shards) ||
+          man.num_shards <= 0 ||
+          (man.num_shards & (man.num_shards - 1)) !== 0 ||
+          !Array.isArray(man.sources)
+        ) {
+          throw new Error('Manifeste invalide');
+        }
+
+        debug('manifeste', man);
+
+        return man;
+      }).catch((e) => {
+        manifestPromise = null;
+        throw e;
+      });
+    }
+
+    return manifestPromise;
   }
-  return tipEl;
-}
-function tooltipTextForCell(cell) {
-  // Recalcule depuis la ligne + le cache JS (React efface nos attributs DOM).
-  const row = cell.closest(CONFIG.ROW_SELECTOR);
-  if (!row) return null;
-  const domain = extractDomain(row);
-  if (!domain) return null;
-  return renderMatches(matchCache.get(domain), domain);
-}
-function setupTooltip() {
-  document.addEventListener('mouseover', (e) => {
-    const cell = e.target.closest && e.target.closest(CONFIG.RESPONSE_SELECTOR);
-    if (!cell) return;
-    const text = tooltipTextForCell(cell);
-    if (!text) return;
-    const t = ensureTip();
-    t.textContent = text;
-    t.style.display = 'block';
-  });
-  document.addEventListener('mousemove', (e) => {
-    if (tipEl && tipEl.style.display === 'block') {
-      tipEl.style.left = (e.clientX + 14) + 'px';
-      tipEl.style.top = (e.clientY + 16) + 'px';
+
+  function getShard(index) {
+    if (!shardCache.has(index)) {
+      const promise = gmGetJson(
+        CONFIG.BASE_URL + 'shards/' + index + '.json'
+      ).catch((e) => {
+        shardCache.delete(index);
+        throw e;
+      });
+
+      shardCache.set(index, promise);
     }
-  });
-  document.addEventListener('mouseout', (e) => {
-    const cell = e.target.closest && e.target.closest(CONFIG.RESPONSE_SELECTOR);
-    if (cell && tipEl && !cell.contains(e.relatedTarget)) tipEl.style.display = 'none';
-  });
-}
 
-function makeBadge(text) {
-  const span = document.createElement('span');
-  span.className = 'provenance-badge';
-  span.style.cssText =
-    'display:block;margin-top:3px;padding:1px 6px;border-radius:4px;' +
-    'background:rgba(120,160,255,.18);color:#9ec1ff;font-size:11px;' +
-    'font-weight:500;line-height:1.4;white-space:pre-line;';
-  span.textContent = text;
-  return span;
-}
+    return shardCache.get(index);
+  }
 
-async function annotateRow(row) {
-  if (row.dataset.provenanceDone) return;
-  row.dataset.provenanceDone = '1';
+  // Recherche exacte d'un domaine
 
-  const domain = extractDomain(row);
-  if (!domain) return;
-  if (CONFIG.DEBUG) console.log('[provenance] domaine', domain);
+  async function lookupOne(domain) {
+    const cached = cacheGet(domainCache, domain);
 
-  try {
-    const matches = await getMatches(domain);
-    if (!matches.length) return;
-    // Cellule de reponse (sous le nom de liste), sinon la ligne entiere.
-    const target = row.querySelector(CONFIG.RESPONSE_SELECTOR) || row;
-    if (!target.isConnected) return;
-    if (CONFIG.MODE === 'tooltip' || CONFIG.MODE === 'both') {
-      target.style.cursor = 'help';  // indice ; le texte est lu du cache au survol
+    if (cached !== undefined) {
+      return cached;
     }
-    if (CONFIG.MODE === 'badge' || CONFIG.MODE === 'both') {
-      if (!target.querySelector('.provenance-badge')) {
-        target.appendChild(makeBadge(renderMatches(matches, domain)));
+
+    if (lookupPending.has(domain)) {
+      return lookupPending.get(domain);
+    }
+
+    const promise = (async () => {
+      const man = await getManifest();
+
+      const index =
+        fnv1a32(domain) & (man.num_shards - 1);
+
+      const shard = await getShard(index);
+      const ids = shard && shard[domain];
+
+      let names = null;
+
+      if (Array.isArray(ids) && ids.length) {
+        const byId = Object.create(null);
+
+        for (const source of man.sources) {
+          byId[source.id] = source.name;
+        }
+
+        names = ids.map(
+          (id) => byId[id] || ('#' + id)
+        );
+      }
+
+      cacheSet(domainCache, domain, names);
+
+      return names;
+    })();
+
+    lookupPending.set(domain, promise);
+
+    try {
+      return await promise;
+    } finally {
+      lookupPending.delete(domain);
+    }
+  }
+
+  // Recherche du domaine et de ses parents
+
+  async function getMatches(domain) {
+    const cached = cacheGet(matchCache, domain);
+
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    if (matchPending.has(domain)) {
+      return matchPending.get(domain);
+    }
+
+    const promise = (async () => {
+      const labels = domain.split('.');
+      const candidates = [];
+
+      for (let i = 0; i < labels.length - 1; i++) {
+        candidates.push(labels.slice(i).join('.'));
+      }
+
+      const results = await Promise.all(
+        candidates.map(async (candidate) => {
+          const names = await lookupOne(candidate);
+
+          return {
+            domain: candidate,
+            names,
+          };
+        })
+      );
+
+      const matches = results.filter(
+        (result) => result.names && result.names.length
+      );
+
+      cacheSet(matchCache, domain, matches);
+
+      return matches;
+    })();
+
+    matchPending.set(domain, promise);
+
+    try {
+      return await promise;
+    } finally {
+      matchPending.delete(domain);
+    }
+  }
+
+  // Formatage de la provenance
+
+  function renderMatches(matches, queryDomain) {
+    if (!matches || !matches.length) {
+      return null;
+    }
+
+    if (
+      matches.length === 1 &&
+      matches[0].domain === queryDomain
+    ) {
+      return CONFIG.LABEL + ' : ' +
+        matches[0].names.join(', ');
+    }
+
+    return CONFIG.LABEL + ' :\n' +
+      matches.map((match) =>
+        '· ' + match.domain + ' : ' +
+        match.names.join(', ')
+      ).join('\n');
+  }
+
+  // Extraction du domaine
+
+  function normalizeDomain(value) {
+    const domain = (value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\.$/, '');
+
+    return STRICT_DOMAIN.test(domain)
+      ? domain
+      : null;
+  }
+
+  function extractDomain(row) {
+
+    // AdGuard Home 1.0.x
+
+    const request = row.matches(CONFIG.REQUEST_SELECTOR)
+      ? row
+      : row.querySelector(CONFIG.REQUEST_SELECTOR);
+
+    if (request) {
+      for (const el of request.querySelectorAll('span[title]')) {
+        const domain = normalizeDomain(
+          el.getAttribute('title')
+        );
+
+        if (domain) return domain;
       }
     }
-  } catch (e) {
-    if (CONFIG.DEBUG) console.warn('[provenance] erreur', domain, e);
-    row.dataset.provenanceDone = ''; // autorise un nouvel essai
+
+    // AdGuard Home 0.107.x
+
+    for (const el of row.querySelectorAll('[title]')) {
+      const domain = normalizeDomain(
+        el.getAttribute('title')
+      );
+
+      if (domain) return domain;
+    }
+
+    // Fallback
+
+    for (const el of row.querySelectorAll('*')) {
+      if (
+        el.children.length === 0 &&
+        !el.closest('.provenance-badge')
+      ) {
+        const domain = normalizeDomain(el.textContent);
+
+        if (domain) return domain;
+      }
+    }
+
+    return null;
   }
-}
 
-function scanRows() {
-  const rows = CONFIG.ROW_SELECTOR
-    ? document.querySelectorAll(CONFIG.ROW_SELECTOR)
-    : [];
-  if (CONFIG.DEBUG) console.log('[provenance] lignes trouvees', rows.length);
-  rows.forEach(annotateRow);
-}
+  // Selection de la cellule a annoter
 
-// Le journal AGH est virtualise : les lignes apparaissent/disparaissent au
-// scroll. On re-scanne sur mutation (throttle) tant qu'on est sur la vue logs.
-let pending = false;
-function scheduleScan() {
-  if (pending) return;
-  pending = true;
-  (window.requestIdleCallback || window.requestAnimationFrame)(() => {
-    pending = false;
-    if (location.hash.includes('logs')) scanRows();
-  });
-}
+  function getTarget(row) {
+    if (row.matches(CONFIG.REQUEST_SELECTOR)) {
+      return row;
+    }
 
-function start() {
-  setupTooltip();
-  const observer = new MutationObserver(scheduleScan);
-  observer.observe(document.body, { childList: true, subtree: true });
-  scheduleScan();
-  if (CONFIG.DEBUG) console.log('[provenance] demarre, BASE_URL =', CONFIG.BASE_URL);
-}
+    return row.querySelector(
+      CONFIG.RESPONSE_SELECTOR
+    ) || row;
+  }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', start);
-} else {
-  start();
-}
+  // Tooltip personnalise
+
+  let tipEl = null;
+  let activeCell = null;
+
+  function ensureTip() {
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+
+      tipEl.id = 'agh-provenance-tooltip';
+
+      tipEl.style.cssText =
+        'position:fixed;' +
+        'z-index:2147483647;' +
+        'pointer-events:none;' +
+        'display:none;' +
+        'max-width:420px;' +
+        'padding:8px 11px;' +
+        'border-radius:7px;' +
+        'background:#1f2430;' +
+        'color:#cfe0ff;' +
+        'font-size:12px;' +
+        'line-height:1.45;' +
+        'white-space:pre-line;' +
+        'overflow-wrap:anywhere;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.45);';
+
+      document.body.appendChild(tipEl);
+    }
+
+    return tipEl;
+  }
+
+  function hideTooltip() {
+    activeCell = null;
+
+    if (tipEl) {
+      tipEl.style.display = 'none';
+    }
+  }
+
+  function positionTooltip(x, y) {
+    if (!tipEl) return;
+
+    const margin = 10;
+
+    const left = Math.max(
+      margin,
+      Math.min(
+        x + 14,
+        window.innerWidth - tipEl.offsetWidth - margin
+      )
+    );
+
+    const top = Math.max(
+      margin,
+      Math.min(
+        y + 16,
+        window.innerHeight - tipEl.offsetHeight - margin
+      )
+    );
+
+    tipEl.style.left = left + 'px';
+    tipEl.style.top = top + 'px';
+  }
+
+  function tooltipTextForCell(cell) {
+    const row = cell.closest(CONFIG.ROW_SELECTOR);
+
+    if (!row) return null;
+
+    const domain = extractDomain(row);
+
+    if (!domain) return null;
+
+    return renderMatches(
+      matchCache.get(domain),
+      domain
+    );
+  }
+
+  function setupTooltip() {
+    document.addEventListener('mouseover', (e) => {
+      if (!(e.target instanceof Element)) return;
+
+      const cell = e.target.closest(
+        CONFIG.RESPONSE_SELECTOR
+      );
+
+      if (!cell) return;
+
+      const text = tooltipTextForCell(cell);
+
+      if (!text) {
+        hideTooltip();
+        return;
+      }
+
+      activeCell = cell;
+
+      const tip = ensureTip();
+
+      tip.textContent = text;
+      tip.style.display = 'block';
+
+      positionTooltip(e.clientX, e.clientY);
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (
+        activeCell &&
+        !activeCell.isConnected
+      ) {
+        hideTooltip();
+        return;
+      }
+
+      if (
+        tipEl &&
+        tipEl.style.display === 'block'
+      ) {
+        positionTooltip(e.clientX, e.clientY);
+      }
+    });
+
+    document.addEventListener('mouseout', (e) => {
+      if (!activeCell) return;
+
+      if (
+        !(e.relatedTarget instanceof Node) ||
+        !activeCell.contains(e.relatedTarget)
+      ) {
+        hideTooltip();
+      }
+    });
+
+    document.addEventListener(
+      'scroll',
+      hideTooltip,
+      true
+    );
+
+    window.addEventListener(
+      'blur',
+      hideTooltip
+    );
+
+    window.addEventListener(
+      'hashchange',
+      hideTooltip
+    );
+  }
+
+  // Badge de provenance
+
+  function makeBadge(text) {
+    const span = document.createElement('span');
+
+    span.className = 'provenance-badge';
+
+    span.style.cssText =
+      'display:block;' +
+      'margin-top:3px;' +
+      'padding:2px 6px;' +
+      'border-radius:4px;' +
+      'background:rgba(120,160,255,.18);' +
+      'color:#9ec1ff;' +
+      'font-size:11px;' +
+      'font-weight:500;' +
+      'line-height:1.4;' +
+      'white-space:pre-line;' +
+      'overflow-wrap:anywhere;';
+
+    span.textContent = text;
+
+    return span;
+  }
+
+  // Gestion des lignes et du recyclage React
+
+  const rowStates = new WeakMap();
+
+  function clearAnnotation(target) {
+    if (!target) return;
+
+    target.querySelectorAll(
+      '.provenance-badge'
+    ).forEach((el) => el.remove());
+
+    if (target.dataset.provenanceCursor === '1') {
+      target.style.cursor = '';
+      delete target.dataset.provenanceCursor;
+    }
+
+    if (activeCell === target) {
+      hideTooltip();
+    }
+  }
+
+  function applyAnnotation(target, text) {
+    if (!text || !target.isConnected) return;
+
+    if (
+      CONFIG.MODE === 'tooltip' ||
+      CONFIG.MODE === 'both'
+    ) {
+      target.style.cursor = 'help';
+      target.dataset.provenanceCursor = '1';
+    }
+
+    if (
+      CONFIG.MODE === 'badge' ||
+      CONFIG.MODE === 'both'
+    ) {
+      const existing = target.querySelector(
+        '.provenance-badge'
+      );
+
+      if (existing) {
+        if (existing.textContent !== text) {
+          existing.textContent = text;
+        }
+      } else {
+        target.appendChild(makeBadge(text));
+      }
+    }
+  }
+
+  async function annotateRow(row) {
+    const domain = extractDomain(row);
+    const target = getTarget(row);
+
+    const previous = rowStates.get(row);
+
+    if (!domain) {
+      if (previous) {
+        clearAnnotation(previous.target);
+        rowStates.delete(row);
+      }
+      return;
+    }
+
+    // La ligne n'a pas change.
+
+    if (
+      previous &&
+      previous.domain === domain &&
+      previous.target === target
+    ) {
+      if (previous.status === 'pending') {
+        return;
+      }
+
+      if (previous.status === 'done') {
+        if (previous.text) {
+          applyAnnotation(target, previous.text);
+        }
+        return;
+      }
+
+      if (
+        previous.status === 'error' &&
+        Date.now() < previous.retryAt
+      ) {
+        return;
+      }
+    }
+
+    // Nettoyage d'une ligne recyclee.
+
+    if (previous) {
+      clearAnnotation(previous.target);
+    }
+
+    const state = {
+      domain,
+      target,
+      status: 'pending',
+      text: null,
+    };
+
+    rowStates.set(row, state);
+
+    debug('domaine', domain);
+
+    try {
+      const matches = await getMatches(domain);
+
+      // La ligne peut avoir change durant la requete.
+
+      if (
+        !row.isConnected ||
+        !target.isConnected ||
+        rowStates.get(row) !== state ||
+        extractDomain(row) !== domain ||
+        getTarget(row) !== target
+      ) {
+        return;
+      }
+
+      const text = renderMatches(matches, domain);
+
+      state.status = 'done';
+      state.text = text;
+
+      if (text) {
+        applyAnnotation(target, text);
+      }
+
+    } catch (e) {
+      debug('erreur', domain, e);
+
+      if (rowStates.get(row) === state) {
+        state.status = 'error';
+        state.retryAt = Date.now() + 10000;
+      }
+    }
+  }
+
+  // Detection du journal
+
+  function isLogsPage() {
+    return (
+      location.hash.includes('logs') ||
+      /\/logs(?:\/|$)/.test(location.pathname)
+    );
+  }
+
+  function scanRows() {
+    if (!isLogsPage()) {
+      hideTooltip();
+      return;
+    }
+
+    const rows = document.querySelectorAll(
+      CONFIG.ROW_SELECTOR
+    );
+
+    debug('lignes trouvees', rows.length);
+
+    rows.forEach(annotateRow);
+  }
+
+  // Limitation de la frequence des scans
+
+  let pending = false;
+
+  function scheduleScan() {
+    if (pending) return;
+
+    pending = true;
+
+    const run = () => {
+      pending = false;
+      scanRows();
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, {
+        timeout: 500,
+      });
+    } else {
+      window.requestAnimationFrame(run);
+    }
+  }
+
+  // Demarrage
+
+  function start() {
+    if (
+      CONFIG.MODE === 'tooltip' ||
+      CONFIG.MODE === 'both'
+    ) {
+      setupTooltip();
+    }
+
+    const observer = new MutationObserver(
+      (mutations) => {
+        const relevant = mutations.some((mutation) => {
+          const node = mutation.target;
+
+          if (!(node instanceof Element)) {
+            return true;
+          }
+
+          return !node.closest(
+            '#agh-provenance-tooltip, .provenance-badge'
+          );
+        });
+
+        if (relevant) {
+          scheduleScan();
+        }
+      }
+    );
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['title', 'data-testid'],
+    });
+
+    window.addEventListener(
+      'hashchange',
+      scheduleScan
+    );
+
+    window.addEventListener(
+      'popstate',
+      scheduleScan
+    );
+
+    // Permet notamment de retenter les requetes en erreur.
+
+    setInterval(() => {
+      if (isLogsPage()) {
+        scheduleScan();
+      }
+    }, 10000);
+
+    scheduleScan();
+
+    debug('version 0.8.0 demarree');
+    debug('BASE_URL', CONFIG.BASE_URL);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener(
+      'DOMContentLoaded',
+      start
+    );
+  } else {
+    start();
+  }
+
+})();
