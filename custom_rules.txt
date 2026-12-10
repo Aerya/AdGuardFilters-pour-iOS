@@ -1177,4 +1177,6 @@
 @@||dragonflydb.docker.reo.dev^$important
 @@||tracking.ibt.uber.com^$important
 @@||click.uber.com^$important
+@@||app.molotov.tv^$important
+@@||ookla-mrs.services.proxad.net^$important
 # === FIN user_rules AdGuard Home (auto) ===
