@@ -43,7 +43,7 @@ Dans AdGuard Home : **Filtres → Listes de blocage DNS → Ajouter une liste de
 
 La liste complète conserve toutes les sources historiques et mélange règles DNS et règles web ; AdGuard Home n'applique que ce que son moteur DNS prend en charge. Elle est publiée dans les releases car elle dépasse la limite de 100 Mo des fichiers GitHub. Son volume n'est pas adapté à une recommandation générale pour les téléphones.
 
-> Le `blocklist.txt` visible à la racine du dépôt est un ancien instantané qui n'est plus actualisé. **Ne pas utiliser son lien Raw** : il ne fournit pas la liste quotidienne. Le lien de release ci-dessus fournit bien le contenu brut après redirection.
+> L'ancien instantané `blocklist.txt` a été supprimé du dépôt pour éviter toute confusion. Le fichier est généré pendant le build et publié uniquement dans les releases. **Utiliser le lien de release ci-dessus**, qui fournit la liste quotidienne en texte brut après redirection ; les anciens liens Raw vers la racine du dépôt ne sont plus valides.
 
 ### Mises à jour et dépannage
 

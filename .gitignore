@@ -1,4 +1,5 @@
 # Artefacts de build (jamais commités) :
+/blocklist.txt
 provenance.db
 pages/
 
