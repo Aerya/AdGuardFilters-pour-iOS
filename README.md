@@ -22,7 +22,7 @@ https://aerya.github.io/AdGuardFilters-pour-iOS/mobile.txt
 
 - **iPhone / iPad** : Protection → Protection DNS → Filtrage DNS → Filtres DNS → Ajouter un filtre. Activer la protection DNS avec l'implémentation AdGuard pour permettre le filtrage local.
 - **Android** : Protection → Protection DNS → Filtres DNS → Ajouter un filtre DNS (les intitulés peuvent varier). Utiliser une version stable à jour d'AdGuard.
-- Coller l'URL, confirmer et activer le filtre. Ce lien est un **abonnement de filtre**, pas un serveur DNS ; ne pas le saisir dans « Ajouter un serveur DNS ».
+- Coller l'URL, confirmer et activer le filtre. Ce lien est un **abonnement de filtre**, pas un serveur DNS. Ne pas le saisir dans "Ajouter un serveur DNS".
 - Laisser la mise à jour automatique des filtres activée. Une importation ponctuelle du fichier téléchargé ne remplace pas l'abonnement par URL.
 
 La variante mobile contient le **filtre DNS officiel AdGuard**, les domaines BADBOX/PEACHPIT du dépôt et les règles personnalisées simples `||domaine^` / `@@||domaine^`. Elle conserve les exceptions et règles du filtre DNS officiel. Ce n'est **pas l'intégralité des sources** de la liste complète : les autres sources, règles web/cosmétiques et règles personnalisées complexes n'y sont pas ajoutées. Les attributions de la source officielle restent dans le fichier.
@@ -41,17 +41,17 @@ https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest/download/blockl
 
 Dans AdGuard Home : **Filtres → Listes de blocage DNS → Ajouter une liste de blocage → Ajouter une liste personnalisée**, puis coller l'URL. Un abonnement existant à cette adresse peut être conservé.
 
-La liste complète conserve toutes les sources historiques et mélange règles DNS et règles web ; AdGuard Home n'applique que ce que son moteur DNS prend en charge. Elle est publiée dans les releases car elle dépasse la limite de 100 Mo des fichiers GitHub. Son volume n'est pas adapté à une recommandation générale pour les téléphones.
+La liste complète conserve toutes les sources historiques et mélange règles DNS et règles web. AdGuard Home n'applique que ce que son moteur DNS prend en charge. Elle est publiée dans les releases car elle dépasse la limite de 100 Mo des fichiers GitHub. Son volume n'est pas adapté à une recommandation générale pour les téléphones.
 
-> L'ancien instantané `blocklist.txt` a été supprimé du dépôt pour éviter toute confusion. Le fichier est généré pendant le build et publié uniquement dans les releases. **Utiliser le lien de release ci-dessus**, qui fournit la liste quotidienne en texte brut après redirection ; les anciens liens Raw vers la racine du dépôt ne sont plus valides.
+> L'ancien instantané `blocklist.txt` a été supprimé du dépôt pour éviter toute confusion. Le fichier est généré pendant le build et publié uniquement dans les releases. **Utiliser le lien de release ci-dessus**, qui fournit la liste quotidienne en texte brut après redirection. Les anciens liens Raw vers la racine du dépôt ne sont plus valides.
 
 ### Mises à jour et dépannage
 
-- Le workflow est programmé chaque jour à **04:00 UTC** ; GitHub peut retarder l'exécution. Les deux URLs restent identiques après publication.
+- Le workflow est programmé chaque jour à **04:00 UTC**. GitHub peut retarder l'exécution. Les deux URLs restent identiques après publication.
 - La [dernière release](https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest) et [stats.txt](stats.txt) renseignent sur la liste complète. L'en-tête `Last modified` du [filtre mobile](https://aerya.github.io/AdGuardFilters-pour-iOS/mobile.txt) indique sa génération. Vérifier aussi la réussite du [workflow](https://github.com/Aerya/AdGuardFilters-pour-iOS/actions/workflows/update.yml), notamment le déploiement Pages pour la variante mobile.
 - L'en-tête `Expires: 1 day` demande un rafraîchissement quotidien. La réception dépend des réglages de l'application et de son exécution en arrière-plan.
-- Le message « Saisissez une URL ou un chemin d'accès au fichier valide » ne prouve pas une erreur dans l'adresse : AdGuard Android peut également refuser le contenu ou un fichier trop volumineux ([signalement officiel](https://github.com/AdguardTeam/AdguardForAndroid/issues/5648)).
-- Un [bug d'import signalé en 4.12.2](https://github.com/AdguardTeam/AdguardForAndroid/issues/5990) concerne certaines directives conditionnelles ; il n'explique pas automatiquement tout refus. Mettre l'application à jour et relever sa version et le message exact si l'import échoue encore.
+- Le message "Saisissez une URL ou un chemin d'accès au fichier valide" ne prouve pas une erreur dans l'adresse : AdGuard Android peut également refuser le contenu ou un fichier trop volumineux ([signalement officiel](https://github.com/AdguardTeam/AdguardForAndroid/issues/5648)).
+- Un [bug d'import signalé en 4.12.2](https://github.com/AdguardTeam/AdguardForAndroid/issues/5990) concerne certaines directives conditionnelles. Il n'explique pas automatiquement tout refus. Mettre l'application à jour et relever sa version et le message exact si l'import échoue encore.
 
 ## Modifier les sources
 
@@ -72,7 +72,7 @@ Pour un appareil correspondant au profil BADBOX connu, isolez-le sur un VLAN inv
 
 ### Sources
 
-- HUMAN Security, rapport BADBOX 2.0 (mars 2025), « List of C2 Domains ».
+- HUMAN Security, rapport BADBOX 2.0 (mars 2025), "List of C2 Domains".
 - HUMAN Security, rapport BADBOX et PEACHPIT (2023), identifiant `flyermobi.com` comme infrastructure C2 PEACHPIT.
 
 ## Fonctionnement
@@ -90,79 +90,32 @@ Un script Python (`update_list.py`) s'exécute automatiquement chaque jour via G
 
 Le fichier `stats.txt` à la racine du dépôt indique la date de la dernière mise à jour et le nombre de règles actives.
 
-## Retrouver la provenance d'un domaine bloqué (userscript)
+## Retrouver les sources d'un domaine bloqué
 
-**Pourquoi.** Charger 122 listes séparément dans AdGuard Home, c'est lourd à gérer et
-coûteux en performances. L'intérêt de ce dépôt est de n'abonner AGH qu'à **une seule
-liste agrégée** : gestion simplifiée, mises à jour par une seule URL, moteur allégé.
+Avec une liste agrégée, le journal d'AdGuard Home affiche généralement le nom de l'agrégat. Le [userscript 0.9.0](https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js) retrouve les listes qui mentionnent le domaine ou un parent dans le dernier index quotidien. Une correspondance ne prouve pas quelle règle a déclenché le blocage.
 
-**Le compromis.** Cette agrégation **fait perdre la provenance** : quand AGH bloque un
-domaine via la liste unifiée, son journal n'affiche plus que « All-In-One-Aerya », et
-non la liste d'origine de la règle.
+La [réorganisation de mon infrastructure DNS](https://upandclear.org/2026/12/12/adguardhome-en-haute-disponibilite-bascule-actif-secours-avec-technitium-pour-la-resolution-dns-censure-limitee/) a motivé cette refonte. Une installation détecte plusieurs interfaces HTTP ou HTTPS, sans adresse prédéfinie.
 
-**La solution.** Le build génère en parallèle un **index de provenance par domaine**,
-publié sur **GitHub Pages**. Un **userscript** (Tampermonkey/Violentmonkey) annote alors
-le journal d'AGH : au survol d'un domaine bloqué, il affiche **toutes les listes sources**
-qui le bloquent (y compris via une règle parente). Vous gardez une seule liste légère dans
-AGH **et** vous retrouvez la provenance à la demande.
+1. Installez Violentmonkey ou Tampermonkey sur Firefox ou Chromium selon les extensions disponibles. [Ouvrez le script](https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js) et confirmez. Depuis la version 0.8.0, recherchez les mises à jour dans le gestionnaire et vérifiez les nouvelles autorisations.
+2. Ouvrez le journal, filtrez sur "Bloqué" puis survolez la requête sur 1.0.x ou la réponse sur 0.107.x. L'interface 1.0.2 a été testée en français, la branche 0.107.x sur maquette.
+3. Dans le menu du gestionnaire, choisissez la langue, les instances autorisées et l'affichage par infobulle, badge ou les deux. Rechargez les autres onglets après un changement.
 
-Le userscript **0.8.0** prend en charge les interfaces **AdGuard Home 0.107.x et 1.0.x**.
-Sur 1.0.x, survolez la cellule de requête ; sur 0.107.x, la cellule de réponse.
+![Infobulle avec deux listes et des règles personnalisées, données fictives](userscript/tooltip.png)
 
-![Tooltip de provenance dans le journal d'AdGuard Home](userscript/screenshot.png)
+Les directives HTTP et HTTPS permettent la détection sur toute adresse. Le script vérifie les marqueurs d'AdGuard Home avant d'observer le journal. Seuls le [manifeste](https://aerya.github.io/AdGuardFilters-pour-iOS/index.json) et les fragments JSON numérotés sont demandés à GitHub Pages. Le calcul FNV-1a et la recherche restent dans le navigateur. Les numéros demandés donnent un indice partiel sur les recherches.
 
-### Installation
+Si le journal reste inchangé, vérifiez l'accès de l'extension au site et la langue d'AdGuard Home. "Index indisponible" signale un problème de récupération ou de format. [Consulter le guide, les permissions et le dépannage](userscript/README.md).
 
-1. Gardez une **seule** liste dans AGH : l'URL de release ci-dessus.
-2. Avec **Tampermonkey** ou **Violentmonkey** installé, cliquez pour installer (et bénéficier
-   des mises à jour automatiques) :
-   **[adgh-provenance.user.js](https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js)**.
-3. **Adaptez l'adresse de votre AGH** : le script vise `http://192.168.0.64` par défaut.
-   Pour une autre adresse, ne modifiez pas la source (l'auto-update l'écraserait) — ajoutez
-   votre URL dans Tampermonkey (script → onglet *Réglages* → *Inclusions utilisateur*).
-4. Ouvrez le **journal des requêtes**, survolez un domaine bloqué → les sources s'affichent.
+## English
 
-Détails et dépannage : [`userscript/README.md`](userscript/README.md).
+Use the [mobile DNS filter](https://aerya.github.io/AdGuardFilters-pour-iOS/mobile.txt) in AdGuard for iOS or Android. For AdGuard Home, subscribe to the [full daily release](https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest/download/blocklist.txt). The mobile subset includes AdGuard DNS, BADBOX/PEACHPIT and simple custom rules. Both subscriptions keep the same URL across updates.
 
-### Architecture
+[Install the optional userscript](https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js) to inspect indexed sources for blocked queries. [English setup, privacy and troubleshooting](userscript/README.md#english).
 
-```
-Build quotidien (GitHub Actions, automatique) :
-  sources.json + custom_rules.txt
-    -> update_list.py  -> blocklist.txt (release) + provenance.db (intermédiaire)
-    -> make_shards.py  -> pages/index.json + pages/shards/<n>.json
-    -> déploiement GitHub Pages
+## Développement
 
-Navigateur :
-  userscript -> fnv1a32(domaine) -> shards/<n>.json (Pages) -> badge « sources : … »
-```
-
-Vous n'hébergez rien et ne lancez aucun script : tout est produit par le workflow
-`update.yml`. Côté usage, il n'y a qu'un **userscript à installer**.
-
-### Format de l'index
-
-- `provenance.db` (intermédiaire, non publié) : base SQLite `rules(rule, sources BLOB)`
-  où `sources` est un **masque de bits** des listes contenant la règle. Une règle
-  présente dans plusieurs listes garde **toutes** ses provenances en 16 octets.
-- `pages/shards/<n>.json` (publié) : `{ "domaine": [id_source, …] }`, ~4096 shards
-  (~25 Ko chacun) ; `index.json` porte le manifeste (sources, hash, date).
-
-### Recherche par domaine vs simulation du moteur
-
-- **Recherche par domaine** (ce que fait le userscript) : domaine bloqué → listes
-  sources contenant une règle qui le bloque. Couvre `||domaine^`, hosts-format, etc.
-- **Hors périmètre** : la résolution des jokers (`*`), regex, `$modifiers` et de la
-  priorité des exceptions `@@` relève du moteur d'AdGuard, pas de cet index.
-
-### Limites
-
-- L'index reflète l'état des sources **au dernier build** (`collected_at`).
-- Le nom des sources est dérivé de l'URL (ex. `filter_1 (adguardteam.github.io)`).
-- Ne couvre que les règles réductibles à un domaine (pas les jokers/regex/`@@`).
-
-### Développement
+Le générateur conserve un masque de sources par règle dans une base SQLite intermédiaire. `make_shards.py` regroupe ces masques par domaine et publie les identifiants dans 4 096 fragments JSON. Les tests Python couvrent les générateurs. Les tests du navigateur sont décrits dans le [guide](userscript/README.md#tests).
 
 ```bash
-python -m unittest discover -s tests   # tests (doublons, @@, jokers, shards, multi-listes…)
+python -m unittest discover -s tests
 ```
