@@ -49,7 +49,9 @@ jobs:
         cache-dependency-path: verifydns/go.sum
 
     - name: Vérifier les décisions personnelles des deux exports avec AdGuard
-      run: go -C verifydns run -mod=readonly . ../custom_rules.txt ../blocklist.txt ../pages/mobile.txt
+      run: |
+        go -C verifydns test -mod=readonly -count=1 ./...
+        go -C verifydns run -mod=readonly . ../custom_rules.txt ../blocklist.txt ../pages/mobile.txt
 
     - name: Delete previous release
       run: |
