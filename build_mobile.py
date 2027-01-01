@@ -5,13 +5,15 @@ import argparse
 import re
 import requests
 
+from dns_priority import priority_changes
+
 SOURCE = 'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt'
 URL = 'https://aerya.github.io/AdGuardFilters-pour-iOS/mobile.txt'
 MAX_BYTES = 10_000_000
-SIMPLE = re.compile(r'(?:@@)?\|\|(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9-]+\^')
+SIMPLE = re.compile(r'(?:@@)?\|\|(?:[a-zA-Z0-9_](?:[a-zA-Z0-9_-]*[a-zA-Z0-9_])?\.)+[a-zA-Z0-9-]+\^')
 
 
-def render(source, local, timestamp):
+def render(source, local, timestamp, *, badbox=""):
     if len(source.encode('utf-8')) > MAX_BYTES:
         raise ValueError('Source mobile trop volumineuse')
     if '<html' in source.lower() or '<!doctype' in source.lower():
@@ -23,7 +25,13 @@ def render(source, local, timestamp):
     if not any(s.startswith('! Title: AdGuard DNS filter') for s in lines[:20]):
         raise ValueError('En-tête de la source DNS manquant')
     # Preserve upstream exceptions, modifiers, comments and licence attribution.
-    extra = sorted({s.strip() for s in local.splitlines() if SIMPLE.fullmatch(s.strip())} - set(rules))
+    custom = {s.strip() for s in local.splitlines()
+              if SIMPLE.fullmatch(s.strip().removesuffix("$important"))}
+    indicators = {s.strip() for s in badbox.splitlines() if SIMPLE.fullmatch(s.strip())}
+    removed, added = priority_changes(rules, custom)
+    lines = [s for s in lines if s.strip() not in removed]
+    rules = [s for s in rules if s not in removed]
+    extra = sorted((custom | indicators | added) - set(rules))
     header = f'''[Adblock Plus 2.0]
 ! Title: Aerya - DNS mobile
 ! Description: AdGuard DNS filter + BADBOX/PEACHPIT + règles DNS personnalisées simples.
@@ -53,8 +61,9 @@ def main():
         response = requests.get(SOURCE, timeout=60)
         response.raise_for_status()
         source = response.content.decode('utf-8-sig')
-    local = '\n'.join(Path(p).read_text(encoding='utf-8') for p in ('badbox-peachpit-adguard.txt', 'custom_rules.txt'))
-    content, count = render(source, local, datetime.now(timezone.utc))
+    local = Path("custom_rules.txt").read_text(encoding="utf-8")
+    badbox = Path("badbox-peachpit-adguard.txt").read_text(encoding="utf-8")
+    content, count = render(source, local, datetime.now(timezone.utc), badbox=badbox)
     Path('pages').mkdir(exist_ok=True)
     Path('pages/mobile.txt').write_text(content, encoding='utf-8')
     print(f'Mobile : {count} règles, {len(content.encode())} octets')

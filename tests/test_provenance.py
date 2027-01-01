@@ -217,7 +217,7 @@ class HashTestCase(unittest.TestCase):
 
 
 class BlocklistFormatTestCase(unittest.TestCase):
-    def test_render_blocklist_format_unchanged(self):
+    def test_render_blocklist_terminates_last_rule(self):
         rendered = render_blocklist(["||a.com^", "||b.com^"], "2026-06-28 10:00:00", "local/test")
         expected = (
             "! Title: Ma Liste AdGuard Combinée\n"
@@ -227,7 +227,7 @@ class BlocklistFormatTestCase(unittest.TestCase):
             "! Homepage: https://github.com/local/test\n"
             "!\n"
             "||a.com^\n"
-            "||b.com^"
+            "||b.com^\n"
         )
         self.assertEqual(rendered, expected)
 

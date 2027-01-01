@@ -114,7 +114,7 @@ class DnsDedupTests(unittest.TestCase):
             lines = Path("blocklist.txt").read_text(encoding="utf-8").splitlines()[6:]
             self.assertEqual(lines, sorted([
                 "||example.org^", "@@||ok.example.org^",
-                "custom.example.org", "||badbox.example.org^",
+                "custom.example.org", "|custom.example.org^$important", "||badbox.example.org^",
             ]))
             domains, meta, sources, _ = make_shards.build_domain_index("provenance.db")
             self.assertEqual(meta["rule_count"], "5")
