@@ -6,6 +6,18 @@ import (
 	"testing"
 )
 
+// Le fichier personnel sert de référence aux exports. Une exception héritée
+// d'un domaine parent pourrait fausser cette référence et les deux exports.
+func TestLuckyOrange(t *testing.T) {
+	want := filepath.Join(t.TempDir(), "blocage.txt")
+	if err := os.WriteFile(want, []byte("||api.luckyorange.com^\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{want, "../custom_rules.txt"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPriorities(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, content string) string {

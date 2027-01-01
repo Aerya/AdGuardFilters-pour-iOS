@@ -28,6 +28,28 @@ def _overlap(first, second):
             or (second[2] == "||" and a.endswith("." + b)))
 
 
+def _check_conflicts(personal):
+    """Refuser une décision ambiguë avant de promouvoir les règles des exports."""
+    decisions = {}
+    for rule in personal:
+        match = DOMAIN.fullmatch(rule)
+        if not match:
+            continue
+        pattern = match[2] + match[3].lower() + "^"
+        normal, important = decisions.setdefault(pattern, (set(), set()))
+        level = important if match[4] else normal
+        level.add(bool(match[1]))
+
+    conflicts = sorted(pattern for pattern, (normal, important) in decisions.items()
+                       if len(important or normal) > 1)
+    if conflicts:
+        raise ValueError(
+            "Blocage et autorisation de même priorité dans custom_rules.txt pour "
+            + ", ".join(conflicts)
+            + ". Conservez une seule décision ou précisez sa priorité avec $important."
+        )
+
+
 def priority_changes(rules, custom):
     """Renvoie les retraits et ajouts pour l'export, sans modifier la provenance.
 
@@ -36,6 +58,7 @@ def priority_changes(rules, custom):
     être promue face à un blocage personnel explicitement prioritaire.
     """
     personal = set(_personal_rules(custom))
+    _check_conflicts(personal)
     forced = [m for r in personal if (m := DOMAIN.fullmatch(r)) and m[4] and not m[1]]
     priority = set()
     for rule in personal:

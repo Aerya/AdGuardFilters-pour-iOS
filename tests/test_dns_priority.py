@@ -47,10 +47,43 @@ class PriorityTests(unittest.TestCase):
 
     def test_explicit_local_priority_survives(self):
         result = self.export({"||forced.example^$important", "@@||forced.example^",
-                              "||both.example^", "@@||both.example^"}, set())
+                              "||safe.example^", "@@||safe.example^$important"}, set())
         self.assertNotIn("@@||forced.example^$important", result)
-        self.assertIn("@@||both.example^$important", result)
+        self.assertIn("@@||safe.example^$important", result)
         self.assertFalse(any(r.count("$important") > 1 for r in result))
+
+    def test_equal_priority_conflicts_stop_generation(self):
+        for suffix in ("", "$important"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "both.example"):
+                self.export({"||Both.example^" + suffix, "@@||both.example^" + suffix}, set())
+        with self.assertRaisesRegex(ValueError, "host.example"):
+            self.export({"0.0.0.0 host.example", "@@|host.example^"}, set())
+
+    def test_distinct_scopes_are_not_conflicts(self):
+        custom = {"||example.org^", "@@||safe.example.org^", "@@|example.org^"}
+        self.assertTrue(custom <= self.export(custom, set()))
+
+    def test_repository_decisions_in_both_exports(self):
+        local = (Path(__file__).resolve().parents[1] / "custom_rules.txt").read_text(encoding="utf-8")
+        target = "||api.luckyorange.com^"
+        imported = "@@" + target + "$important"
+        source = "! Title: AdGuard DNS filter\n" + "".join(
+            f"||ad{i}.example^\n" for i in range(10000)
+        ) + imported + "\n"
+        mobile, _ = build_mobile.render(source, local, datetime.now(timezone.utc))
+        with TemporaryDirectory() as tmp, chdir(tmp), redirect_stdout(io.StringIO()):
+            Path("custom_rules.txt").write_text(local, encoding="utf-8")
+            Path("sources.json").write_text(json.dumps(["https://feed.example"]))
+            with patch.object(update_list.requests, "get", return_value=Mock(text=imported)):
+                update_list.main()
+            full = Path("blocklist.txt").read_text(encoding="utf-8")
+        for name, content in (("source", local), ("complet", full), ("mobile", mobile)):
+            with self.subTest(name=name):
+                rules = set(content.splitlines())
+                self.assertIn(target + "$important", rules)
+                self.assertNotIn(imported, rules)
+                if name == "source":
+                    self.assertNotIn("@@" + target, rules)
 
     def test_only_dns_decisions_are_promoted(self):
         other = {"example.org##.ad", "||ad.example^$badfilter",
