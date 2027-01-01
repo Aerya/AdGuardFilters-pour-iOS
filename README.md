@@ -8,7 +8,7 @@ Ceci afin de regrouper toutes mes règles sur iOS via une seule URL.
 | Usage | Liste | Publication |
 | --- | --- | --- |
 | AdGuard sur iPhone/iPad et Android, **filtrage DNS** | DNS mobile, environ 5 Mo | GitHub Pages, texte brut sans redirection |
-| AdGuard Home, agrégat complet | Liste complète, environ 150 Mo | Fichier de la dernière release |
+| AdGuard Home, agrégat complet | Liste complète, environ 95 Mo | Fichier de la dernière release |
 
 ### iPhone / iPad et Android : URL mobile
 
@@ -41,7 +41,7 @@ https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest/download/blockl
 
 Dans AdGuard Home : **Filtres → Listes de blocage DNS → Ajouter une liste de blocage → Ajouter une liste personnalisée**, puis coller l'URL. Un abonnement existant à cette adresse peut être conservé.
 
-La liste complète conserve toutes les sources historiques et mélange règles DNS et règles web. AdGuard Home n'applique que ce que son moteur DNS prend en charge. Elle est publiée dans les releases car elle dépasse la limite de 100 Mo des fichiers GitHub. Son volume n'est pas adapté à une recommandation générale pour les téléphones.
+La liste complète conserve toutes les sources historiques et mélange règles DNS et règles web. AdGuard Home n'applique que ce que son moteur DNS prend en charge. Elle reste publiée dans les releases pour conserver la même URL, quelle que soit sa taille. Son volume n'est pas adapté à une recommandation générale pour les téléphones.
 
 > L'ancien instantané `blocklist.txt` a été supprimé du dépôt pour éviter toute confusion. Le fichier est généré pendant le build et publié uniquement dans les releases. **Utiliser le lien de release ci-dessus**, qui fournit la liste quotidienne en texte brut après redirection. Les anciens liens Raw vers la racine du dépôt ne sont plus valides.
 
@@ -52,6 +52,19 @@ La liste complète conserve toutes les sources historiques et mélange règles D
 - L'en-tête `Expires: 1 day` demande un rafraîchissement quotidien. La réception dépend des réglages de l'application et de son exécution en arrière-plan.
 - Le message "Saisissez une URL ou un chemin d'accès au fichier valide" ne prouve pas une erreur dans l'adresse : AdGuard Android peut également refuser le contenu ou un fichier trop volumineux ([signalement officiel](https://github.com/AdguardTeam/AdguardForAndroid/issues/5648)).
 - Un [bug d'import signalé en 4.12.2](https://github.com/AdguardTeam/AdguardForAndroid/issues/5990) concerne certaines directives conditionnelles. Il n'explique pas automatiquement tout refus. Mettre l'application à jour et relever sa version et le message exact si l'import échoue encore.
+
+## Déduplication DNS de la liste complète
+
+Merci à [the-lazy-fox](https://github.com/the-lazy-fox) pour la méthode de déduplication par domaine parent présentée dans [Adguard-Custom-List](https://github.com/the-lazy-fox/Adguard-Custom-List). Le générateur applique ce principe à chaque mise à jour de `blocklist.txt`.
+
+Par exemple, si `||example.org^` figure déjà dans les sources, elle couvre aussi `||ads.example.org^` et `0.0.0.0 pub.example.org`. Le générateur peut omettre ces deux lignes. Un nom seul comme `example.org` ne suffit jamais à supprimer ses sous-domaines. Aucune règle plus large n'est créée. Si la règle parente disparaît, les entrées encore fournies par les sources sont réévaluées.
+
+- Les exceptions, les règles avec modificateurs, les expressions régulières et les syntaxes ambiguës restent intactes. Un motif ciblé par `$badfilter` dans l'agrégat est exclu de la réduction.
+- Les règles publiques de `custom_rules.txt` et des listes locales, dont BADBOX/PEACHPIT, restent dans l'export.
+- Avant l'écriture, le générateur vérifie chaque retrait contre les règles conservées. Un retrait injustifié ou un échec des tests interrompt le workflow avant publication.
+- La base de provenance conserve toutes les règles d'origine et leurs sources. Les fragments JSON du userscript continuent donc à référencer les domaines retirés de l'export. Le filtre mobile est généré séparément.
+
+Sur la liste du 31 décembre 2026, la réduction a ramené le fichier de 5 847 575 à 4 275 292 lignes hors en-tête, soit 26,89 % de moins. Le gain varie selon les sources. Le journal d'AdGuard Home peut désormais citer une règle parente. Si une autre liste ou une règle locale désactive cette règle parente avec `$badfilter`, vérifiez les sous-domaines concernés sur votre instance.
 
 ## Modifier les sources
 
@@ -83,12 +96,12 @@ Un script Python (`update_list.py`) s'exécute automatiquement chaque jour via G
 2. Télécharge chaque liste source distante ou lit chaque liste locale,
 3. Combine toutes les règles et supprime les doublons,
 4. Ajoute les règles personnalisées depuis `custom_rules.txt`,
-5. Génère le fichier `blocklist.txt`,
+5. Réduit et vérifie les règles DNS de `blocklist.txt` avec `dns_dedup.py` en conservant la provenance complète,
 6. Génère la variante DNS mobile avec `build_mobile.py` et l'index de provenance par domaine (shards JSON) et le déploie sur GitHub Pages (voir plus bas),
 7. Publie `blocklist.txt` en tant qu'asset de la release `latest-blocklist`,
 8. Met à jour le fichier `stats.txt` avec le nombre de règles et la date.
 
-Le fichier `stats.txt` à la racine du dépôt indique la date de la dernière mise à jour et le nombre de règles actives.
+Le fichier `stats.txt` à la racine du dépôt indique la date de la dernière mise à jour et le nombre de lignes publiées hors en-tête après déduplication.
 
 ## Retrouver les sources d'un domaine bloqué
 
@@ -109,6 +122,8 @@ Si le journal reste inchangé, vérifiez l'accès de l'extension au site et la l
 ## English
 
 Use the [mobile DNS filter](https://aerya.github.io/AdGuardFilters-pour-iOS/mobile.txt) in AdGuard for iOS or Android. For AdGuard Home, subscribe to the [full daily release](https://github.com/Aerya/AdGuardFilters-pour-iOS/releases/latest/download/blocklist.txt). The mobile subset includes AdGuard DNS, BADBOX/PEACHPIT and simple custom rules. Both subscriptions keep the same URL across updates.
+
+The full export omits redundant DNS entries covered by existing parent rules. Thanks to [the-lazy-fox](https://github.com/the-lazy-fox/Adguard-Custom-List) for the approach. Each build verifies coverage before publication and preserves the full source index. External `$badfilter` rules can disable a parent on your instance.
 
 [Install the optional userscript](https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js) to inspect indexed sources for blocked queries. [English setup, privacy and troubleshooting](userscript/README.md#english).
 

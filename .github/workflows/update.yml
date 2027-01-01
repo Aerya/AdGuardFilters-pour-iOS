@@ -34,7 +34,7 @@ jobs:
     - name: Run update script
       run: python update_list.py
 
-    - name: Run provenance tests
+    - name: Vérifier la déduplication DNS, la provenance et le filtre mobile
       run: python -m unittest discover -s tests
 
     - name: Generate provenance shards
