@@ -143,14 +143,12 @@ class ShardPipelineTestCase(unittest.TestCase):
         make_shards.write_shards(domains, sources, meta, self.out, 256)
         # Le domaine doit etre dans le shard calcule par fnv1a32, avec les bons ids.
         shard = prov_index.shard_of("doubleclick.net", 256)
-        data = json.load(
-            open(os.path.join(self.out, "shards", f"{shard}.json"), encoding="utf-8")
-        )
+        with open(os.path.join(self.out, "shards", f"{shard}.json"), encoding="utf-8") as f:
+            data = json.load(f)
         self.assertEqual(data["doubleclick.net"], [0, 1, 2])
         # Manifeste coherent.
-        manifest = json.load(
-            open(os.path.join(self.out, "index.json"), encoding="utf-8")
-        )
+        with open(os.path.join(self.out, "index.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
         self.assertEqual(manifest["num_shards"], 256)
         self.assertEqual(manifest["hash"], "fnv1a32")
         self.assertEqual(len(manifest["sources"]), 4)

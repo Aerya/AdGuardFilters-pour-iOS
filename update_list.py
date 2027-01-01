@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 
 import provenance as prov_index
+from dns_dedup import minimize_dns
 
 CUSTOM_RULES_FILE = "custom_rules.txt"
 CUSTOM_RULES_NAME = "Regles personnalisees (custom_rules.txt)"
@@ -108,6 +109,7 @@ def main():
 
     # provenance : règle -> masque de bits des sources qui la contiennent.
     provenance = {}
+    protected = set(custom_rules)
 
     def add_rule(rule, source_id):
         if not is_public_rule(rule):
@@ -124,14 +126,19 @@ def main():
         print(f"[{i + 1}/{total_sources}] Traitement : {url}")
         content = fetch_list(url)
         new_rules = process_rules(content)
+        # Conserver les listes locales suivies dans le dépôt, dont BADBOX.
+        if os.path.isfile(url):
+            protected.update(new_rules)
         for rule in new_rules:
             add_rule(rule, i)
         print(f"  -> {len(new_rules)} règles trouvées.")
 
     print(f"Total règles uniques : {len(provenance)}")
 
-    # Trier les règles (clé de tri identique à l'ancien set trié).
-    sorted_rules = sorted(provenance)
+    # Seul l'export est réduit. L'index garde chaque règle et son masque complet.
+    sorted_rules = sorted(minimize_dns(provenance, protected))
+    print(f"Déduplication DNS vérifiée, {len(provenance) - len(sorted_rules)} "
+          f"règles redondantes retirées, {len(sorted_rules)} lignes conservées.")
 
     # Écriture du fichier final (format strictement inchangé).
     repo = os.environ.get('GITHUB_REPOSITORY', 'local/test')
