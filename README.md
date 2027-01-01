@@ -25,7 +25,7 @@ https://aerya.github.io/AdGuardFilters-pour-iOS/mobile.txt
 - Coller l'URL, confirmer et activer le filtre. Ce lien est un **abonnement de filtre**, pas un serveur DNS. Ne pas le saisir dans "Ajouter un serveur DNS".
 - Laisser la mise à jour automatique des filtres activée. Une importation ponctuelle du fichier téléchargé ne remplace pas l'abonnement par URL.
 
-La variante mobile contient le **filtre DNS officiel AdGuard**, les domaines BADBOX/PEACHPIT du dépôt et les règles personnalisées simples `||domaine^` / `@@||domaine^`. Elle conserve les exceptions et règles du filtre DNS officiel. Ce n'est **pas l'intégralité des sources** de la liste complète : les autres sources, règles web/cosmétiques et règles personnalisées complexes n'y sont pas ajoutées. Les attributions de la source officielle restent dans le fichier.
+La variante mobile contient le **filtre DNS officiel AdGuard**, les domaines BADBOX/PEACHPIT du dépôt et les règles personnalisées simples `||domaine^` / `@@||domaine^`. Les décisions DNS personnelles simples, y compris celles marquées `$important`, ont priorité sur les sources importées. Ce n'est **pas l'intégralité des sources** de la liste complète : les autres sources, règles web/cosmétiques et règles personnalisées complexes n'y sont pas ajoutées. Les attributions de la source officielle restent dans le fichier.
 
 Le générateur refuse une source HTML, une source anormalement petite ou une variante dépassant 10 Mo / 300 000 règles pour la source officielle. Ces seuils sont des garde-fous du projet, **pas des limites garanties par AdGuard**. La validation sur chaque modèle de téléphone reste nécessaire.
 
@@ -70,6 +70,21 @@ Sur la liste du 31 décembre 2026, la réduction a ramené le fichier de 5 847 5
 
 Le fichier `sources.json` contient la liste de toutes les URLs sources utilisées, ainsi que les fichiers de listes locales suivis dans le dépôt. Vous pouvez faire une PR ou forker le projet pour en ajouter ou en supprimer.
 Pour des règles personnalisées, ajoutez-les dans `custom_rules.txt` à la racine du dépôt.
+
+### Priorité des règles personnelles
+
+Pour les deux abonnements, ajoutez les blocages et les autorisations dans `custom_rules.txt`. Par exemple, `||ad.doubleclick.net^` bloque ce domaine malgré une exception importée, et `@@||service.example^` autorise le service malgré une liste de blocage. Les exports utilisent le [modificateur AdGuard `$important`](https://adguard-dns.io/kb/general/dns-filtering-syntax/#important) pour faire respecter ces décisions. L’ordre des lignes ne détermine pas leur priorité.
+
+- Si vos propres règles se contredisent, une priorité explicite l’emporte. À priorité égale, AdGuard privilégie l’autorisation. Le fichier personnel et les masques de provenance d’origine restent intacts.
+- Le générateur conserve les conditions des exceptions externes qui entrent en conflit avec un blocage personnel simple, mais leur retire la priorité. Il neutralise aussi les désactivations concurrentes et les réécritures de domaine reconnues sur la partie commune. BADBOX/PEACHPIT reste une source distincte.
+- Avant de remplacer la release, `verifydns` utilise le moteur DNS AdGuard `urlfilter` pour comparer les règles personnelles simples seules avec les deux exports. Il teste chaque domaine et un sous-domaine témoin en A, AAAA et HTTPS. Une différence interrompt la publication. Le contrôle ne couvre pas toutes les expressions régulières, les règles web ou les autres filtres ajoutés directement sur une instance.
+
+### Sources retirées en janvier 2027
+
+- [1Hosts Mini est abandonnée](https://github.com/badmojr/1Hosts/issues/1906). [1Hosts Lite](https://adguardteam.github.io/HostlistsRegistry/assets/filter_24.txt), recommandée par le mainteneur, figure déjà dans les sources.
+- [URLhaus](https://urlhaus.abuse.ch/api/) demande une clé pour son téléchargement direct. La [liste URLhaus du registre AdGuard](https://adguardteam.github.io/HostlistsRegistry/assets/filter_11.txt) reste active.
+- L’ancien lien Bitbucket vers l’annexe D de Mandiant APT1 ne fonctionne plus. Aucun remplacement officiel vérifié n’a été trouvé pour ce fichier.
+- [Azorult](https://github.com/stamparm/trails/blob/main/malware/azorult.txt) a changé de dépôt. La [licence actuelle de Maltrail Trails](https://github.com/stamparm/trails/blob/main/LICENSE.md) demande une autorisation écrite pour redistribuer le flux actualisé. Il reste hors de l’agrégat public.
 
 ## Liste BADBOX / PEACHPIT
 
@@ -125,12 +140,16 @@ Use the [mobile DNS filter](https://aerya.github.io/AdGuardFilters-pour-iOS/mobi
 
 The full export omits redundant DNS entries covered by existing parent rules. Thanks to [the-lazy-fox](https://github.com/the-lazy-fox/Adguard-Custom-List) for the approach. Each build verifies coverage before publication and preserves the full source index. External `$badfilter` rules can disable a parent on your instance.
 
+Both exports prioritize simple personal DNS rules. Before publication the workflow checks A, AAAA and HTTPS decisions against those rules using AdGuard’s DNS engine. A mismatch stops the release. Explicit personal priorities win, with exceptions taking precedence at the same priority.
+
 [Install the optional userscript](https://raw.githubusercontent.com/Aerya/AdGuardFilters-pour-iOS/main/userscript/adgh-provenance.user.js) to inspect indexed sources for blocked queries. [English setup, privacy and troubleshooting](userscript/README.md#english).
 
 ## Développement
 
-Le générateur conserve un masque de sources par règle dans une base SQLite intermédiaire. `make_shards.py` regroupe ces masques par domaine et publie les identifiants dans 4 096 fragments JSON. Les tests Python couvrent les générateurs. Les tests du navigateur sont décrits dans le [guide](userscript/README.md#tests).
+Le générateur conserve un masque de sources par règle dans une base SQLite intermédiaire. `make_shards.py` regroupe ces masques par domaine et publie les identifiants dans 4 096 fragments JSON. Les tests Python couvrent les générateurs. Le contrôle des priorités utilise Go 1.26.4 ou ultérieur. Exécutez la dernière commande après la génération des deux fichiers. Les tests du navigateur sont décrits dans le [guide](userscript/README.md#tests).
 
 ```bash
 python -m unittest discover -s tests
+go -C verifydns test ./...
+go -C verifydns run . ../custom_rules.txt ../blocklist.txt ../pages/mobile.txt
 ```

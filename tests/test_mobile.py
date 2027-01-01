@@ -14,7 +14,9 @@ class MobileTests(unittest.TestCase):
         self.assertIn('! License: upstream', result)
         self.assertNotIn('dnsrewrite', result)
         self.assertNotIn('##.ad', result)
-        self.assertEqual(count, 10003)
+        self.assertIn("||ad1.example^$important", result)
+        self.assertIn("@@||ok.example^$important", result)
+        self.assertEqual(count, 10006)
 
     def test_rejects_bad_source(self):
         for source in ('<html>error</html>', '! Title: AdGuard DNS filter\n||tiny.example^', 'x' * (MAX_BYTES + 1), self.source().replace('AdGuard DNS filter', 'unexpected')):

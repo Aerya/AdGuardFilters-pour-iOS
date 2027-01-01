@@ -7,6 +7,7 @@ from datetime import datetime
 
 import provenance as prov_index
 from dns_dedup import minimize_dns
+from dns_priority import priority_changes
 
 CUSTOM_RULES_FILE = "custom_rules.txt"
 CUSTOM_RULES_NAME = "Regles personnalisees (custom_rules.txt)"
@@ -75,7 +76,7 @@ def process_rules(rules):
 
 
 def render_blocklist(sorted_rules, timestamp, repo):
-    """Reconstruit le contenu de blocklist.txt (format inchangé)."""
+    """Termine aussi la dernière règle pour les lecteurs ligne par ligne."""
     header = f"""! Title: Ma Liste AdGuard Combinée
 ! Description: Une combinaison de plusieurs listes de blocage, générée automatiquement.
 ! Time: {timestamp}
@@ -83,7 +84,7 @@ def render_blocklist(sorted_rules, timestamp, repo):
 ! Homepage: https://github.com/{repo}
 !
 """
-    return header + '\n'.join(sorted_rules)
+    return header + '\n'.join(sorted_rules) + '\n'
 
 
 def main():
@@ -92,7 +93,7 @@ def main():
     # Charger les sources et les règles personnalisées.
     raw_sources = load_sources('sources.json')
     sources = prov_index.normalize_sources(raw_sources)
-    custom_rules = load_custom_rules(CUSTOM_RULES_FILE)
+    custom_rules = process_rules(load_custom_rules(CUSTOM_RULES_FILE))
 
     collected_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
@@ -136,11 +137,16 @@ def main():
     print(f"Total règles uniques : {len(provenance)}")
 
     # Seul l'export est réduit. L'index garde chaque règle et son masque complet.
-    sorted_rules = sorted(minimize_dns(provenance, protected))
-    print(f"Déduplication DNS vérifiée, {len(provenance) - len(sorted_rules)} "
-          f"règles redondantes retirées, {len(sorted_rules)} lignes conservées.")
+    kept = minimize_dns(provenance, protected)
+    print(f"Déduplication DNS vérifiée, {len(provenance) - len(kept)} "
+          f"règles redondantes retirées.")
+    removed, added = priority_changes(kept, custom_rules)
+    kept.difference_update(removed)
+    kept.update(added)
+    sorted_rules = sorted(kept)
+    print(f"Export avec priorités personnelles, {len(sorted_rules)} lignes.")
 
-    # Écriture du fichier final (format strictement inchangé).
+    # Écriture du fichier final.
     repo = os.environ.get('GITHUB_REPOSITORY', 'local/test')
     timestamp = collected_at
     with open('blocklist.txt', 'w', encoding='utf-8') as f:

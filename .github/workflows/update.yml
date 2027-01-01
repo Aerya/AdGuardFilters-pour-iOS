@@ -43,6 +43,14 @@ jobs:
     - name: Generate mobile DNS subscription
       run: python build_mobile.py
 
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: verifydns/go.mod
+        cache-dependency-path: verifydns/go.sum
+
+    - name: Vérifier les décisions personnelles des deux exports avec AdGuard
+      run: go -C verifydns run -mod=readonly . ../custom_rules.txt ../blocklist.txt ../pages/mobile.txt
+
     - name: Delete previous release
       run: |
         gh release delete latest-blocklist --yes || true
